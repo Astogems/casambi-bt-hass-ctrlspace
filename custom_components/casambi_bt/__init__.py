@@ -173,6 +173,13 @@ class CasambiApi:
         # (unit_id, button, event) -> loop time it was last seen, for dedupe.
         self._switch_last_seen: dict[tuple[int, int, ButtonEventType], float] = {}
 
+        # When each unit was last commanded, and when something last changed an
+        # unknown set of units (a scene, a wall switch). A group's delayed
+        # repair uses these to leave alone any member that a newer command has
+        # since touched, so it never undoes what came after it.
+        self._last_command: dict[int, float] = {}
+        self._last_global_command = float("-inf")
+
     def _register_bluetooth_callback(self) -> None:
         self._cancel_bluetooth_callback = bluetooth.async_register_callback(
             self.hass,
@@ -564,6 +571,28 @@ class CasambiApi:
         for c in self._callback_map[unit.deviceId]:
             c(unit)
 
+    def note_command(self, units: Iterable[Unit] | None = None) -> float:
+        """Record that a command is being sent and return when.
+
+        :param units: The units the command targets, or None if it may affect
+            any unit (a scene, a wall switch).
+        """
+        now = self.hass.loop.time()
+        if units is None:
+            self._last_global_command = now
+        else:
+            for unit in units:
+                self._last_command[unit.deviceId] = now
+        return now
+
+    def commanded_since(self, unit: Unit, since: float) -> bool:
+        """Return True if a command touching ``unit`` was sent after ``since``."""
+        last = max(
+            self._last_command.get(unit.deviceId, float("-inf")),
+            self._last_global_command,
+        )
+        return last > since
+
     def get_unit_by_device_id(self, device_id: int) -> Unit | None:
         """Return the unit with the given Casambi device ID, if any."""
         return next((u for u in self.casa.units if u.deviceId == device_id), None)
@@ -594,6 +623,10 @@ class CasambiApi:
         if last is not None and now - last < SWITCH_DEDUPE_WINDOW:
             _LOGGER.debug("Dropping duplicate switch event %s", ev)
             return
+
+        # A wall switch can change any lights; stop pending group repairs from
+        # reverting them.
+        self.note_command()
 
         unit = self.get_unit_by_device_id(ev.unit_id)
         self.hass.bus.async_fire(

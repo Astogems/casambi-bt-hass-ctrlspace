@@ -49,6 +49,8 @@ class CasambiScene(SceneEntity, CasambiNetworkEntity):
         """Activate a scene."""
         _LOGGER.info("Switching to scene %s", self.name)
         brightness = kwargs.get(ATTR_BRIGHTNESS, 0xFF)
+        # Scene members aren't known here, so treat it as touching every unit.
+        self._api.note_command()
         await self._api.execute(
             lambda: self._api.casa.switchToScene(self._obj, brightness)
         )

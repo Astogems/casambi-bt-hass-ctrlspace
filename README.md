@@ -43,12 +43,21 @@ Supported control types:
 - White
 - Rgb
 - OnOff
-- Temperature (Only for units since there are some open problems for groups.)
+- Temperature
 - Vertical
 
 Not supported yet:
 - Sensors
 - Additional control types (e.g. temperature, ...)
+
+### Light groups
+
+A Casambi group command is sent once to the node Home Assistant is connected to, which floods it through the mesh without any acknowledgement, so some members can miss it. Two things make groups reliable:
+
+- The library sends every group, scene and network-wide command three times, about 50 ms apart.
+- About a second after a group command, the integration checks the state each member reported. Any light that didn't follow gets a direct command, which the mesh delivers reliably. Members that a newer command, scene or wall-switch press has touched since are left alone. Repairs are logged at `info`, and a light that still won't follow after two rounds is logged as a warning.
+
+Members that can only be switched (no dimmer) are turned off with a direct command, because they ignore the group's "level 0". Groups made only of curtain motors don't get a light entity.
 
 ### Curtain motors
 
