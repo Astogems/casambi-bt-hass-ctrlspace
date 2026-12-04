@@ -83,6 +83,10 @@ class CasambiVerticalNumber(CasambiEntity, NumberEntity, metaclass=ABCMeta):
 
     async def async_set_native_value(self, value: float) -> None:
         """Set the vertical value."""
+        # Vertical 0 turns a unit off, so this counts as a command for repairs.
+        self._api.note_command(
+            self._obj.units if isinstance(self._obj, Group) else [self._obj]
+        )
         await self._api.execute(
             lambda: self._api.casa.setVertical(self._obj, int(value))
         )
