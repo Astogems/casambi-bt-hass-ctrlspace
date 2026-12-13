@@ -49,7 +49,9 @@ CURTAIN_PROFILES: Final[dict[int, CurtainProfile]] = {
         close_bit=2,
         pos_offset=3,
         pos_length=7,
-        inverted=False,  # UNVERIFIED - to be set from hardware experiment E1
+        # Verified on hardware 2026-12-13: raw 0 is fully open. The Casambi
+        # app's "Curtain %" is how far the curtain is drawn closed.
+        inverted=True,
         press_release_ms=None,  # UNVERIFIED - to be set from experiment E2
         state_length=2,
     ),
