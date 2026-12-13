@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import logging
 from typing import Any, cast
 
@@ -15,11 +16,12 @@ from homeassistant.components.cover import (
     CoverEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import CasambiApi
-from .const import DOMAIN
+from .const import DOMAIN, SIGNAL_CURTAIN_REVERSED
 from .curtain_profiles import (
     CURTAIN_PROFILES,
     CurtainProfile,
@@ -82,6 +84,10 @@ class CasambiCurtain(CasambiUnitEntity, CoverEntity):
     """A Casambi curtain motor."""
 
     _attr_device_class = CoverDeviceClass.CURTAIN
+    # Keeps both the open and the close button enabled in the UI whatever the
+    # reported position: the reported position can lag or be off, and the
+    # motor's own open/close commands are always safe to send.
+    _attr_assumed_state = True
 
     def __init__(self, api: CasambiApi, unit: Unit, profile: CurtainProfile) -> None:
         """Initialize a Casambi curtain entity."""
@@ -99,6 +105,32 @@ class CasambiCurtain(CasambiUnitEntity, CoverEntity):
         self._attr_supported_features = features
 
     @property
+    def _effective_profile(self) -> CurtainProfile:
+        """Return the profile with the user's "Reverse direction" applied."""
+        unit = cast("Unit", self._obj)
+        if not self._api.curtain_reversed.get(unit.uuid, False):
+            return self._profile
+        return replace(self._profile, inverted=not self._profile.inverted)
+
+    async def async_added_to_hass(self) -> None:
+        """Run when the curtain is added to hass."""
+        await super().async_added_to_hass()
+        unit = cast("Unit", self._obj)
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_CURTAIN_REVERSED.format(
+                    self._api.conf_entry.entry_id, unit.uuid
+                ),
+                self._reversed_changed,
+            )
+        )
+
+    @callback
+    def _reversed_changed(self) -> None:
+        self.async_write_ha_state()
+
+    @property
     def _slider(self) -> int | None:
         unit = cast("Unit", self._obj)
         if unit.state is None:
@@ -111,7 +143,7 @@ class CasambiCurtain(CasambiUnitEntity, CoverEntity):
         slider = self._slider
         if slider is None:
             return None
-        return slider_to_pct(self._profile, slider)
+        return slider_to_pct(self._effective_profile, slider)
 
     @property
     def is_closed(self) -> bool | None:
@@ -160,7 +192,7 @@ class CasambiCurtain(CasambiUnitEntity, CoverEntity):
 
     async def async_set_cover_position(self, **kwargs: Any) -> None:
         """Move the curtain to a position."""
-        pos_raw = pct_to_raw(self._profile, int(kwargs[ATTR_POSITION]))
+        pos_raw = pct_to_raw(self._effective_profile, int(kwargs[ATTR_POSITION]))
         await self._send_state(pack_state(self._profile, pos_raw, None))
 
     async def async_open_cover(self, **kwargs: Any) -> None:

@@ -173,6 +173,10 @@ class CasambiApi:
         # (unit_id, button, event) -> loop time it was last seen, for dedupe.
         self._switch_last_seen: dict[tuple[int, int, ButtonEventType], float] = {}
 
+        # Curtain unit uuid -> True if the user reversed its direction. Written
+        # by the "Reverse direction" switch, read by the cover.
+        self.curtain_reversed: dict[str, bool] = {}
+
         # When each unit was last commanded, and when something last changed an
         # unknown set of units (a scene, a wall switch). A group's delayed
         # repair uses these to leave alone any member that a newer command has
