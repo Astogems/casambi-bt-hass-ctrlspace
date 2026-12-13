@@ -25,8 +25,22 @@ cp = importlib.util.module_from_spec(_SPEC)
 sys.modules["curtain_profiles"] = cp
 _SPEC.loader.exec_module(cp)
 
-P = cp.CURTAIN_PROFILES[36404]
-P_INV = replace(P, inverted=True)
+SHIPPED = cp.CURTAIN_PROFILES[36404]
+P = replace(SHIPPED, inverted=False)
+P_INV = replace(SHIPPED, inverted=True)
+
+
+def test_shipped_profile_is_inverted() -> None:
+    """On the M-CMPN-02, raw 0 is fully open (verified on hardware)."""
+    assert SHIPPED.inverted is True
+
+
+def test_shipped_profile_open_close() -> None:
+    """HA 100 % (open) writes raw 0, HA 0 % (closed) writes raw 127."""
+    assert cp.pack_state(SHIPPED, cp.pct_to_raw(SHIPPED, 100), None) == bytes(2)
+    assert cp.pack_state(SHIPPED, cp.pct_to_raw(SHIPPED, 0), None) == bytes.fromhex(
+        "f803"
+    )
 
 
 def test_pack_position_only() -> None:
@@ -79,7 +93,12 @@ def test_round_trip(profile: object, pct: int) -> None:
 
 
 def test_decode_app_example() -> None:
-    """The Casambi app showed 42.5 % for raw 54 (library slider 108)."""
+    """The Casambi app showed 42.5 % (closed) for raw 54 (library slider 108).
+
+    Home Assistant reports how far open, so that is 57 % with the shipped
+    profile.
+    """
     assert cp.slider_to_raw(P, 108) == 54
     assert cp.slider_to_pct(P, 108) == 43
     assert cp.slider_to_pct(P_INV, 108) == 57
+    assert cp.slider_to_pct(SHIPPED, 108) == 57

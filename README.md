@@ -43,12 +43,21 @@ Supported control types:
 - White
 - Rgb
 - OnOff
-- Temperature (Only for units since there are some open problems for groups.)
+- Temperature
 - Vertical
 
 Not supported yet:
 - Sensors
 - Additional control types (e.g. temperature, ...)
+
+### Light groups
+
+A Casambi group command is sent once to the node Home Assistant is connected to, which floods it through the mesh without any acknowledgement, so some members can miss it. Two things make groups reliable:
+
+- The library sends every group, scene and network-wide command three times, about 50 ms apart.
+- About a second after a group command, the integration checks the state each member reported. Any light that didn't follow gets a direct command, which the mesh delivers reliably. Members that a newer command, scene or wall-switch press has touched since are left alone. Repairs are logged at `info`, and a light that still won't follow after two rounds is logged as a warning.
+
+Members that can only be switched (no dimmer) are turned off with a direct command, because they ignore the group's "level 0". Groups made only of curtain motors don't get a light entity.
 
 ### Curtain motors
 
@@ -60,7 +69,13 @@ Curtain motors are recognised by their Casambi fixture ID. Supported:
 
 Each motor becomes a `cover` entity (device class `curtain`) with open, close, stop and set position. Groups of motors don't get a cover.
 
-Not yet verified on hardware: which end of the range is "open" and whether stop halts a moving curtain. If the cover moves the wrong way, please open an issue with a debug log.
+Positions follow Home Assistant's convention: 0 % is closed, 100 % is open. The Casambi app shows the opposite (how far the curtain is drawn), so the app's 30 % is 70 % in Home Assistant.
+
+The open and close buttons are always enabled, whatever position is reported.
+
+Each motor also gets a **Reverse direction** switch (under the device's configuration entities). Turn it on if the position reads the wrong way round for your installation. It only changes how positions are read and written; the open, close and stop buttons keep sending the motor's own commands. The setting is kept across restarts.
+
+Not yet verified on hardware: whether stop halts a moving curtain.
 
 ### Wall-switch button events
 
